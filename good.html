@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>PPE Tracker</title>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Roboto', sans-serif;
+      background: linear-gradient(to right, #f9f9f9, #e0eafc);
+      margin: 0; padding: 20px;
+    }
+    h1 { text-align: center; color: #333; }
+    .rig-tabs { text-align: center; margin: 20px 0; }
+    .rig-tabs button {
+      background: #ddd; border: none; padding: 10px 20px;
+      margin: 5px; border-radius: 20px; cursor: pointer;
+      transition: all 0.3s;
+    }
+    .rig-tabs button.active { background: #0a74da; color: white; }
+    .form-container {
+      background: #fff; padding: 20px; max-width: 900px; margin: 0 auto;
+      border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+    input, select, button {
+      padding: 10px; margin: 5px; border-radius: 6px; border: 1px solid #ccc;
+      font-family: inherit;
+    }
+    button { cursor: pointer; background: #0a74da; color: white; border: none; }
+    button:hover { background: #095bb5; }
+    table {
+      width: 100%; border-collapse: collapse; margin-top: 10px; background: white;
+    }
+    th, td { border: 1px solid #ddd; padding: 10px; text-align: center; }
+    th { background: #0a74da; color: white; }
+    .modal {
+      display: none; position: fixed; z-index: 1000; left: 0; top: 0;
+      width: 100%; height: 100%; background: rgba(0,0,0,0.5);
+      justify-content: center; align-items: center;
+    }
+    .modal-content {
+      background: #fff; padding: 20px; border-radius: 10px; width: 320px;
+      text-align: center; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    }
+    .snackbar {
+      visibility: hidden; min-width: 250px; background-color: #333;
+      color: #fff; text-align: center; border-radius: 5px; padding: 10px;
+      position: fixed; z-index: 1001; bottom: 30px; left: 50%;
+      transform: translateX(-50%); font-size: 16px;
+    }
+    .snackbar.show { visibility: visible; animation: fadein 0.5s, fadeout 0.5s 9.5s; }
+    @keyframes fadein { from {bottom: 0; opacity: 0;} to {bottom: 30px; opacity: 1;} }
+    @keyframes fadeout { from {bottom: 30px; opacity: 1;} to {bottom: 0; opacity: 0;} }
+    .actions button { margin: 3px; padding: 6px 8px; font-size: 14px; }
+  </style>
+</head>
+<body>
+
+  <h1>🛠️ Employee PPE Tracker</h1>
+
+  <div class="rig-tabs" id="rigTabs"></div>
+
+  <!-- Search (above form) -->
+  <div style="text-align:center; margin-bottom: 10px;">
+    <input type="text" id="searchInput" placeholder="Search by ID or Name" style="width:260px;">
+    <button id="searchBtn">🔍 Search</button>
+    <button id="clearSearchBtn">❌ Clear</button>
+  </div>
+
+  <div class="form-container">
+    <form id="employeeForm">
+      <input type="text" id="empID" placeholder="Employee ID" required>
+      <input type="text" id="empName" placeholder="Name" required>
+      <input type="text" id="position" placeholder="Position" required>
+      <input type="text" id="company" placeholder="Company" required>
+      <select id="rigSelect" required>
+        <option value="">Select Rig</option>
+        <option value="Rig 1">Rig 1</option>
+        <option value="Rig 2">Rig 2</option>
+        <option value="Rig 3">Rig 3</option>
+        <option value="Rig 7">Rig 7</option>
+        <option value="Rig 9">Rig 9</option>
+      </select>
+      <button type="submit">➕ Add Employee</button>
+    </form>
+  </div>
+
+  <div id="rigTablesContainer"></div>
+
+  <!-- PPE Modal (Add) -->
+  <div class="modal" id="ppeModal">
+    <div class="modal-content">
+      <h3 id="ppeModalTitle">Add PPE</h3>
+      <input type="text" id="ppeItem" placeholder="PPE Item" required><br>
+      <input type="text" id="ppeBrand" placeholder="Brand" required><br>
+      <input type="text" id="ppeRemarks" placeholder="Remarks"><br><br>
+      <button id="ppeSaveBtn">Add PPE</button>
+      <button onclick="closeModal()">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Edit Employee Modal -->
+  <div class="modal" id="editEmployeeModal">
+    <div class="modal-content">
+      <h3>Edit Employee</h3>
+      <input type="text" id="editEmpID" disabled><br>
+      <input type="text" id="editEmpName" placeholder="Name"><br>
+      <input type="text" id="editPosition" placeholder="Position"><br>
+      <input type="text" id="editCompany" placeholder="Company"><br><br>
+      <button id="saveEditEmpBtn">Save</button>
+      <button onclick="closeEditEmployeeModal()">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Edit PPE Modal -->
+  <div class="modal" id="editPPEmodal">
+    <div class="modal-content">
+      <h3>Edit PPE</h3>
+      <input type="text" id="editItem" placeholder="Item"><br>
+      <input type="text" id="editBrand" placeholder="Brand"><br>
+      <input type="text" id="editRemarks" placeholder="Remarks"><br><br>
+      <button id="saveEditPPEBtn">Save</button>
+      <button onclick="closeEditPPE()">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Export Modal (Date Range) -->
+  <div class="modal" id="exportModal">
+    <div class="modal-content">
+      <h3>Export Returned PPE</h3>
+      <label for="exportFrom">From:</label><br>
+      <input type="date" id="exportFrom"><br>
+      <label for="exportTo">To:</label><br>
+      <input type="date" id="exportTo"><br><br>
+      <button id="confirmExportBtn">Export</button>
+      <button onclick="closeExportModal()">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Snackbar -->
+  <div id="snackbar" class="snackbar"></div>
+
+<script>
+  // --- State ---
+  const rigs = ["Rig 1", "Rig 2", "Rig 3", "Rig 7", "Rig 9"];
+  let employees = JSON.parse(localStorage.getItem("ppeEmployees")) || [];
+  let activeRig = rigs[0];
+  let lastDeleted = null;
+  let currentPPEEmployee = null;
+  let currentEditEmp = null;
+  let currentEditPPE = { emp: null, index: null };
+  let exportRigTarget = null;
+
+  // --- Elements ---
+  const rigTabs = document.getElementById("rigTabs");
+  const rigTablesContainer = document.getElementById("rigTablesContainer");
+  const searchInput = document.getElementById("searchInput");
+  const searchBtn = document.getElementById("searchBtn");
+  const clearSearchBtn = document.getElementById("clearSearchBtn");
+
+  const ppeModal = document.getElementById("ppeModal");
+  const ppeModalTitle = document.getElementById("ppeModalTitle");
+  const ppeItem = document.getElementById("ppeItem");
+  const ppeBrand = document.getElementById("ppeBrand");
+  const ppeRemarks = document.getElementById("ppeRemarks");
+  const ppeSaveBtn = document.getElementById("ppeSaveBtn");
+
+  const editEmployeeModal = document.getElementById("editEmployeeModal");
+  const editEmpID = document.getElementById("editEmpID");
+  const editEmpName = document.getElementById("editEmpName");
+  const editPosition = document.getElementById("editPosition");
+  const editCompany = document.getElementById("editCompany");
+  const saveEditEmpBtn = document.getElementById("saveEditEmpBtn");
+
+  const editPPEmodal = document.getElementById("editPPEmodal");
+  const editItem = document.getElementById("editItem");
+  const editBrand = document.getElementById("editBrand");
+  const editRemarks = document.getElementById("editRemarks");
+  const saveEditPPEBtn = document.getElementById("saveEditPPEBtn");
+
+  const exportModal = document.getElementById("exportModal");
+  const exportFrom = document.getElementById("exportFrom");
+  const exportTo = document.getElementById("exportTo");
+  const confirmExportBtn = document.getElementById("confirmExportBtn");
+
+  const snackbar = document.getElementById("snackbar");
+
+  // --- Render rig tabs ---
+  function renderRigTabs() {
+    rigTabs.innerHTML = "";
+    rigs.forEach(rig => {
+      const btn = document.createElement("button");
+      btn.textContent = rig;
+      if (rig === activeRig) btn.classList.add("active");
+      btn.onclick = () => switchRig(rig);
+      rigTabs.appendChild(btn);
+    });
+  }
+
+  function switchRig(rig) {
+    activeRig = rig;
+    renderRigTabs();
+    renderEmployees(rig);
+  }
+
+  // --- Storage helper ---
+  function saveToStorage() {
+    localStorage.setItem("ppeEmployees", JSON.stringify(employees));
+  }
+
+  // --- Snackbar helper ---
+  function showSnackbar(message, duration = 10000) {
+    snackbar.innerHTML = message;
+    snackbar.className = "snackbar show";
+    setTimeout(() => snackbar.className = snackbar.className.replace("show", ""), duration);
+  }
+
+  // --- Init listeners ---
+  document.getElementById("employeeForm").addEventListener("submit", addEmployee);
+  searchBtn.addEventListener("click", searchEmployees);
+  clearSearchBtn.addEventListener("click", () => { searchInput.value = ""; renderEmployees(activeRig); });
+
+  // --- Employee CRUD ---
+  function addEmployee(e) {
+    e.preventDefault();
+    const empIDVal = document.getElementById("empID").value.trim();
+    const nameVal = document.getElementById("empName").value.trim();
+    const positionVal = document.getElementById("position").value.trim();
+    const companyVal = document.getElementById("company").value.trim();
+    const rigVal = document.getElementById("rigSelect").value;
+    if (!empIDVal || !nameVal || !positionVal || !companyVal || !rigVal) return alert("Please fill out all fields.");
+    if (employees.some(em => em.empID === empIDVal)) return alert("Employee already exists!");
+    employees.push({ empID: empIDVal, name: nameVal, position: positionVal, company: companyVal, rig: rigVal, ppeHistory: [] });
+    saveToStorage();
+    e.target.reset();
+    renderEmployees(activeRig);
+  }
+
+  function renderEmployees(rig) {
+    rigTablesContainer.innerHTML = "";
+    const filtered = employees.filter(e => e.rig === rig);
+    const div = document.createElement("div");
+    div.innerHTML = `
+      <button onclick="openExportModal('${rig}')">📤 Export Returned PPE</button>
+      <table>
+        <thead><tr><th>ID</th><th>Name</th><th>Position</th><th>Company</th><th>Actions</th></tr></thead>
+        <tbody></tbody>
+      </table>`;
+    rigTablesContainer.appendChild(div);
+    const tbody = div.querySelector("tbody");
+    filtered.forEach(emp => {
+      const row = document.createElement("tr");
+      row.innerHTML = `
+        <td>${emp.empID}</td>
+        <td>${emp.name}</td>
+        <td>${emp.position}</td>
+        <td>${emp.company}</td>
+        <td class="actions">
+          <button onclick="openAddPPE('${emp.empID}')">Add PPE</button>
+          <button onclick="openEditEmployee('${emp.empID}')">Edit</button>
+          <button onclick="toggleHistory('${emp.empID}', this)">View History</button>
+          <button onclick="deleteEmployee('${emp.empID}')">Delete</button>
+        </td>`;
+      tbody.appendChild(row);
+    });
+  }
+
+  // --- PPE Add ---
+  function openAddPPE(empID) {
+    currentPPEEmployee = employees.find(e => e.empID === empID);
+    ppeModalTitle.textContent = `Add PPE for ${currentPPEEmployee.name}`;
+    ppeItem.value = ""; ppeBrand.value = ""; ppeRemarks.value = "";
+    ppeModal.style.display = "flex";
+  }
+  function closeModal() { ppeModal.style.display = "none"; }
+
+  ppeSaveBtn.addEventListener("click", () => {
+    const item = ppeItem.value.trim();
+    const brand = ppeBrand.value.trim();
+    const remarks = ppeRemarks.value.trim();
+    if (!item || !brand) return alert("Please fill all required fields.");
+    const today = new Date().toISOString().split('T')[0];
+    currentPPEEmployee.ppeHistory.push({ item, brand, remarks, issued: today, returned: "" });
+    saveToStorage();
+    closeModal();
+    renderEmployees(activeRig);
+  });
+
+  // --- Edit Employee ---
+  function openEditEmployee(empID) {
+    currentEditEmp = employees.find(e => e.empID === empID);
+    editEmpID.value = currentEditEmp.empID;
+    editEmpName.value = currentEditEmp.name;
+    editPosition.value = currentEditEmp.position;
+    editCompany.value = currentEditEmp.company;
+    editEmployeeModal.style.display = "flex";
+  }
+  saveEditEmpBtn.addEventListener("click", () => {
+    if (!currentEditEmp) return;
+    currentEditEmp.name = editEmpName.value.trim();
+    currentEditEmp.position = editPosition.value.trim();
+    currentEditEmp.company = editCompany.value.trim();
+    saveToStorage();
+    closeEditEmployeeModal();
+    renderEmployees(activeRig);
+  });
+  function closeEditEmployeeModal() { editEmployeeModal.style.display = "none"; }
+
+  // --- History & Edit PPE ---
+  function toggleHistory(empID, btn) {
+    const row = btn.closest("tr");
+    const existing = row.nextElementSibling;
+    if (existing && existing.classList.contains("history-row")) { existing.remove(); return; }
+
+    const emp = employees.find(e => e.empID === empID);
+    const historyRow = document.createElement("tr");
+    historyRow.classList.add("history-row");
+    const historyHTML = emp.ppeHistory.length === 0
+      ? "<td colspan='5'>No PPE history.</td>"
+      : `<td colspan='5'>
+          <table style='width:100%; border:1px solid #ccc;'>
+            <tr><th>PPE</th><th>Brand</th><th>Remarks</th><th>Issued</th><th>Returned</th><th>Actions</th></tr>
+            ${emp.ppeHistory.map((p, i) => `
+              <tr>
+                <td>${p.item}</td>
+                <td>${p.brand}</td>
+                <td>${p.remarks}</td>
+                <td>${p.issued}</td>
+                <td>${p.returned || ""}</td>
+                <td>
+                  ${p.returned ? "✅" : `
+                    <button onclick="openEditPPE('${emp.empID}', ${i})">Edit</button>
+                    <button onclick="markReturned('${emp.empID}', ${i})">Mark Returned</button>`}
+                </td>
+              </tr>`).join("")}
+          </table>
+        </td>`;
+    historyRow.innerHTML = historyHTML;
+    row.after(historyRow);
+  }
+
+  function openEditPPE(empID, index) {
+    const emp = employees.find(e => e.empID === empID);
+    currentEditPPE = { emp, index };
+    const p = emp.ppeHistory[index];
+    editItem.value = p.item;
+    editBrand.value = p.brand;
+    editRemarks.value = p.remarks;
+    editPPEmodal.style.display = "flex";
+  }
+  saveEditPPEBtn.addEventListener("click", () => {
+    const { emp, index } = currentEditPPE;
+    if (!emp) return;
+    emp.ppeHistory[index].item = editItem.value.trim();
+    emp.ppeHistory[index].brand = editBrand.value.trim();
+    emp.ppeHistory[index].remarks = editRemarks.value.trim();
+    saveToStorage();
+    closeEditPPE();
+    renderEmployees(activeRig);
+  });
+  function closeEditPPE() { editPPEmodal.style.display = "none"; }
+
+  function markReturned(empID, index) {
+    const emp = employees.find(e => e.empID === empID);
+    emp.ppeHistory[index].returned = new Date().toISOString().split('T')[0];
+    saveToStorage();
+    renderEmployees(activeRig);
+  }
+
+  // --- Delete + Undo snackbar ---
+  function deleteEmployee(empID) {
+    lastDeleted = employees.find(e => e.empID === empID);
+    employees = employees.filter(e => e.empID !== empID);
+    saveToStorage();
+    renderEmployees(activeRig);
+    showSnackbar(`Employee deleted. <button onclick="undoDelete()">Undo</button>`);
+  }
+  function undoDelete() {
+    if (!lastDeleted) return;
+    employees.push(lastDeleted);
+    lastDeleted = null;
+    saveToStorage();
+    renderEmployees(activeRig);
+    snackbar.className = "snackbar";
+  }
+
+  // --- Search ---
+  function searchEmployees() {
+    const q = searchInput.value.trim().toLowerCase();
+    if (!q) { renderEmployees(activeRig); return; }
+    const filtered = employees.filter(e => e.rig === activeRig &&
+      (e.empID.toLowerCase().includes(q) || e.name.toLowerCase().includes(q)));
+    rigTablesContainer.innerHTML = "";
+    const div = document.createElement("div");
+    div.innerHTML = `
+      <button onclick="openExportModal('${activeRig}')">📤 Export Returned PPE</button>
+      <table>
+        <thead><tr><th>ID</th><th>Name</th><th>Position</th><th>Company</th><th>Actions</th></tr></thead>
+        <tbody></tbody>
+      </table>`;
+    rigTablesContainer.appendChild(div);
+    const tbody = div.querySelector("tbody");
+    filtered.forEach(emp => {
+      const row = document.createElement("tr");
+      row.innerHTML = `
+        <td>${emp.empID}</td>
+        <td>${emp.name}</td>
+        <td>${emp.position}</td>
+        <td>${emp.company}</td>
+        <td class="actions">
+          <button onclick="openAddPPE('${emp.empID}')">Add PPE</button>
+          <button onclick="openEditEmployee('${emp.empID}')">Edit</button>
+          <button onclick="toggleHistory('${emp.empID}', this)">View History</button>
+        </td>`;
+      tbody.appendChild(row);
+    });
+  }
+
+  // --- Export modal (date range) ---
+  function openExportModal(rig) {
+    exportRigTarget = rig;
+    exportFrom.value = "";
+    exportTo.value = "";
+    exportModal.style.display = "flex";
+  }
+  function closeExportModal() { exportModal.style.display = "none"; }
+
+  confirmExportBtn.addEventListener("click", () => {
+    const fromVal = exportFrom.value;
+    const toVal = exportTo.value;
+    if (!fromVal || !toVal) return alert("Please select both From and To dates.");
+    const fromDate = new Date(fromVal);
+    const toDate = new Date(toVal);
+    if (fromDate > toDate) return alert("From date can't be after To date.");
+
+    const data = [];
+    employees.filter(e => e.rig === exportRigTarget).forEach(e => {
+      e.ppeHistory.forEach(p => {
+        if (!p.returned) return; // only exported returned items
+        const retDate = new Date(p.returned);
+        if (retDate >= fromDate && retDate <= toDate) {
+          data.push({
+            "Employee ID": e.empID,
+            "Name": e.name,
+            "Position": e.position,
+            "Company": e.company,
+            "PPE": p.item,
+            "Brand": p.brand,
+            "Remarks": p.remarks,
+            "Issued": p.issued,
+            "Returned": p.returned
+          });
+        }
+      });
+    });
+
+    if (data.length === 0) { alert("No returned PPE found in this range."); return; }
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(data);
+    XLSX.utils.book_append_sheet(wb, ws, "Returned PPEs");
+    const filename = `PPE_Returned_${exportRigTarget}_${fromVal}_to_${toVal}.xlsx`;
+    XLSX.writeFile(wb, filename);
+    closeExportModal();
+  });
+
+  // --- Initialize UI ---
+  renderRigTabs();
+  renderEmployees(activeRig);
+</script>
+
+</body>
+</html>
